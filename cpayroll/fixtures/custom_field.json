@@ -16,13 +16,13 @@
   "doctype": "Custom Field",
   "dt": "Payroll Settings",
   "module": "Cpayroll",
-  "modified": "2026-12-14 18:00:00.000000",
+  "modified": "2026-12-14 19:00:00.000000",
   "name": "Payroll Settings-accrual_components",
   "fieldname": "accrual_components",
   "fieldtype": "Table",
   "label": "Accrual Components",
   "options": "Payroll Accrual Component",
   "insert_after": "accrual_components_section",
-  "description": "Adds a balanced debit and credit to the payroll Journal Entry, with the amount of the counterpart component in the Salary Slips. An Earning counterpart is debited and a Deduction is credited; the accrual component takes the other side. It does not change the net pay. The counterpart must have both \"Do Not Include in Total\" and \"Do Not Include in Accounting Entries\" checked."
+  "description": "Adds a balanced debit and credit to the payroll Journal Entry, with the amount of the counterpart component in the Salary Slips. An Earning counterpart is debited and a Deduction is credited; the accrual component takes the other side. It does not change the net pay. The counterpart must have \"Do Not Include in Total\" checked."
  }
 ]

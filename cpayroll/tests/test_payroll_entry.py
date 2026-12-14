@@ -40,7 +40,7 @@ class TestPayrollEntry(FrappeTestCase):
 		structure = setup_salary_structure(
 			make_employee("cpayroll@example.com", company=company.name), company
 		)
-		flags = {"do_not_include_in_total": 1, "do_not_include_in_accounts": 1}
+		flags = {"do_not_include_in_total": 1}
 		gratuity = create_salary_component("_Test Gratuity", **flags)
 		provision = create_salary_component("_Test Gratuity Provision", type="Deduction", **flags)
 		share_deduction = create_salary_component("_Test Company Share", type="Deduction", **flags)
@@ -84,7 +84,8 @@ class TestPayrollEntry(FrappeTestCase):
 		journal_entry = frappe.get_doc("Journal Entry", create_journal_entry(entry.name))
 		gross = sum(frappe.get_all("Salary Slip", {"payroll_entry": entry.name}, pluck="base_gross_pay"))
 		self.assertEqual(journal_entry.docstatus, 1)
-		self.assertAlmostEqual(journal_entry.total_debit, gross, places=2)
+		# not set in Payroll Settings yet, so HRMS posts the gratuity earning on its own
+		self.assertAlmostEqual(journal_entry.total_debit, gross + 500 * slips, places=2)
 		self.assertEqual(self.button_counts(entry), (0, 0))
 		self.assertRaises(frappe.ValidationError, create_journal_entry, entry.name)
 

@@ -26,14 +26,14 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Counterpart Component",
-   "link_filters": "[[\"Salary Component\", \"do_not_include_in_total\", \"=\", 1], [\"Salary Component\", \"do_not_include_in_accounts\", \"=\", 1]]",
+   "link_filters": "[[\"Salary Component\", \"do_not_include_in_total\", \"=\", 1]]",
    "options": "Salary Component",
    "reqd": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-14 18:00:00.000000",
+ "modified": "2026-12-14 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Cpayroll",
  "name": "Payroll Accrual Component",

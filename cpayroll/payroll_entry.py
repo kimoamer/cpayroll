@@ -50,11 +50,31 @@ def make_journal_entry_with_accruals(doc, make_journal_entry, slips, accounts, c
 	return make_journal_entry(accounts, currencies, *args, **kwargs)
 
 
-def get_accruals(doc, slips):
-	accrual_components = {
+def get_accrual_components():
+	return {
 		row.counterpart_component: row.accrual_component
 		for row in frappe.get_cached_doc("Payroll Settings").get("accrual_components") or []
 	}
+
+
+def exclude_counterparts_from_hrms_entries(slips):
+	"""Otherwise HRMS posts the counterpart on its own, and takes it off (or adds it to) the bank entry."""
+	if components := list(get_accrual_components()):
+		frappe.db.set_value(
+			"Salary Detail",
+			{
+				"parent": ["in", [d.name for d in slips]],
+				"salary_component": ["in", components],
+				"do_not_include_in_total": 1,
+			},
+			"do_not_include_in_accounts",
+			1,
+			update_modified=False,
+		)
+
+
+def get_accruals(doc, slips):
+	accrual_components = get_accrual_components()
 	if not accrual_components:
 		return {}
 
@@ -75,9 +95,7 @@ def get_accruals(doc, slips):
 			slip.name.isin([d.name for d in slips])
 			& detail.salary_component.isin(list(accrual_components))
 			& detail.parentfield.isin(["earnings", "deductions"])
-			# without both flags HRMS has already posted the component itself
 			& (detail.do_not_include_in_total == 1)
-			& (detail.do_not_include_in_accounts == 1)
 		)
 	).run(as_dict=True)
 
@@ -109,6 +127,7 @@ def create_journal_entry(payroll_entry: str) -> str:
 	):
 		frappe.throw(_("There are no submitted Salary Slips without a Journal Entry"))
 
+	exclude_counterparts_from_hrms_entries(slips)
 	doc.make_journal_entry = partial(make_journal_entry_with_accruals, doc, doc.make_journal_entry, slips)
 	doc.make_accrual_jv_entry(slips)
 
