@@ -64,11 +64,17 @@ def get_accruals(doc, slips):
 		frappe.qb.from_(slip)
 		.join(detail)
 		.on(slip.name == detail.parent)
-		.select(slip.employee, slip.salary_structure, detail.salary_component, detail.amount)
+		.select(
+			slip.employee,
+			slip.salary_structure,
+			detail.salary_component,
+			detail.amount,
+			detail.parentfield,
+		)
 		.where(
 			slip.name.isin([d.name for d in slips])
 			& detail.salary_component.isin(list(accrual_components))
-			& (detail.parentfield == "earnings")
+			& detail.parentfield.isin(["earnings", "deductions"])
 			# without both flags HRMS has already posted the component itself
 			& (detail.do_not_include_in_total == 1)
 			& (detail.do_not_include_in_accounts == 1)
@@ -79,6 +85,8 @@ def get_accruals(doc, slips):
 	for row in rows:
 		debit_account = doc.get_salary_component_account(row.salary_component)
 		credit_account = doc.get_salary_component_account(accrual_components[row.salary_component])
+		if row.parentfield == "deductions":
+			debit_account, credit_account = credit_account, debit_account
 		cost_centers = doc.get_payroll_cost_centers_for_employee(row.employee, row.salary_structure)
 		for cost_center, percentage in cost_centers.items():
 			key = (debit_account, credit_account, cost_center)

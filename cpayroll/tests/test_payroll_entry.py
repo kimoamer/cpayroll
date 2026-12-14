@@ -26,6 +26,8 @@ class TestPayrollEntry(FrappeTestCase):
 			("_Test Payroll Payable", "Current Liabilities - _TC"),
 			("_Test Gratuity Provision", "Current Liabilities - _TC"),
 			("_Test Gratuity Expense", "Indirect Expenses - _TC"),
+			("_Test Insurance Payable", "Current Liabilities - _TC"),
+			("_Test Insurance Expense", "Indirect Expenses - _TC"),
 			("Salary Deductions", "Current Liabilities - _TC"),
 			("Salary", "Indirect Expenses - _TC"),
 		):
@@ -41,7 +43,11 @@ class TestPayrollEntry(FrappeTestCase):
 		flags = {"do_not_include_in_total": 1, "do_not_include_in_accounts": 1}
 		gratuity = create_salary_component("_Test Gratuity", **flags)
 		provision = create_salary_component("_Test Gratuity Provision", type="Deduction", **flags)
+		share_deduction = create_salary_component("_Test Company Share", type="Deduction", **flags)
+		share_earning = create_salary_component("_Test Company Share Accrual", **flags)
 		for component, account in (
+			(share_deduction, "_Test Insurance Payable - _TC"),
+			(share_earning, "_Test Insurance Expense - _TC"),
 			(gratuity, "_Test Gratuity Expense - _TC"),
 			(provision, "_Test Gratuity Provision - _TC"),
 		):
@@ -50,6 +56,9 @@ class TestPayrollEntry(FrappeTestCase):
 			component.save()
 		structure.append(
 			"earnings", {"salary_component": gratuity.name, "abbr": "_TGR", "amount": 500, **flags}
+		).db_insert()
+		structure.append(
+			"deductions", {"salary_component": share_deduction.name, "abbr": "_TCS", "amount": 300, **flags}
 		).db_insert()
 		frappe.clear_document_cache(structure.doctype, structure.name)
 		dates = get_start_end_dates("Monthly", nowdate())
@@ -89,13 +98,19 @@ class TestPayrollEntry(FrappeTestCase):
 			"accrual_components",
 			{"accrual_component": provision.name, "counterpart_component": gratuity.name},
 		)
+		settings.append(
+			"accrual_components",
+			{"accrual_component": share_earning.name, "counterpart_component": share_deduction.name},
+		)
 		settings.save()
-		accrual = 500 * slips
+		accrual, share = 500 * slips, 300 * slips
 		journal_entry = frappe.get_doc("Journal Entry", create_journal_entry(entry.name))
-		self.assertAlmostEqual(journal_entry.total_debit, gross + accrual, places=2)
+		self.assertAlmostEqual(journal_entry.total_debit, gross + accrual + share, places=2)
 		rows = {d.account: (d.debit, d.credit) for d in journal_entry.accounts}
 		self.assertEqual(rows["_Test Gratuity Expense - _TC"], (accrual, 0))
 		self.assertEqual(rows["_Test Gratuity Provision - _TC"], (0, accrual))
+		self.assertEqual(rows["_Test Insurance Expense - _TC"], (share, 0))
+		self.assertEqual(rows["_Test Insurance Payable - _TC"], (0, share))
 		net_pay = sum(frappe.get_all("Salary Slip", {"payroll_entry": entry.name}, pluck="net_pay"))
 		self.assertAlmostEqual(rows[payable][1], net_pay, places=2)
 		self.assertAlmostEqual(entry.make_bank_entry().total_debit, net_pay, places=2)
