@@ -1,4 +1,8 @@
+from functools import partial
+
+import erpnext
 import frappe
+from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import get_accounting_dimensions
 from frappe import _
 
 
@@ -22,6 +26,66 @@ def submit_salary_slips(payroll_entry: str):
 	doc.submit_salary_slips()
 
 
+def make_journal_entry_with_accruals(doc, make_journal_entry, slips, accounts, currencies, *args, **kwargs):
+	"""Adds a balanced debit and credit for each accrual component set in Payroll Settings."""
+	company_currency = erpnext.get_company_currency(doc.company)
+	dimensions = get_accounting_dimensions() or []
+	precision = frappe.get_precision("Journal Entry Account", "debit_in_account_currency")
+
+	for (debit_account, credit_account, cost_center), amount in get_accruals(doc, slips).items():
+		for account, entry_type in ((debit_account, "debit"), (credit_account, "credit")):
+			doc.get_accounting_entries_and_payable_amount(
+				account,
+				cost_center,
+				amount,
+				currencies,
+				company_currency,
+				0,
+				dimensions,
+				precision,
+				entry_type=entry_type,
+				accounts=accounts,
+			)
+
+	return make_journal_entry(accounts, currencies, *args, **kwargs)
+
+
+def get_accruals(doc, slips):
+	accrual_components = {
+		row.counterpart_component: row.accrual_component
+		for row in frappe.get_cached_doc("Payroll Settings").get("accrual_components") or []
+	}
+	if not accrual_components:
+		return {}
+
+	slip = frappe.qb.DocType("Salary Slip")
+	detail = frappe.qb.DocType("Salary Detail")
+	rows = (
+		frappe.qb.from_(slip)
+		.join(detail)
+		.on(slip.name == detail.parent)
+		.select(slip.employee, slip.salary_structure, detail.salary_component, detail.amount)
+		.where(
+			slip.name.isin([d.name for d in slips])
+			& detail.salary_component.isin(list(accrual_components))
+			& (detail.parentfield == "earnings")
+			# without both flags HRMS has already posted the component itself
+			& (detail.do_not_include_in_total == 1)
+			& (detail.do_not_include_in_accounts == 1)
+		)
+	).run(as_dict=True)
+
+	accruals = {}
+	for row in rows:
+		debit_account = doc.get_salary_component_account(row.salary_component)
+		credit_account = doc.get_salary_component_account(accrual_components[row.salary_component])
+		cost_centers = doc.get_payroll_cost_centers_for_employee(row.employee, row.salary_structure)
+		for cost_center, percentage in cost_centers.items():
+			key = (debit_account, credit_account, cost_center)
+			accruals[key] = accruals.get(key, 0) + row.amount * percentage / 100
+	return accruals
+
+
 @frappe.whitelist(methods=["POST"])
 def create_journal_entry(payroll_entry: str) -> str:
 	# shortcut: runs inside the request, move to a background job if large payrolls hit the HTTP timeout
@@ -37,6 +101,7 @@ def create_journal_entry(payroll_entry: str) -> str:
 	):
 		frappe.throw(_("There are no submitted Salary Slips without a Journal Entry"))
 
+	doc.make_journal_entry = partial(make_journal_entry_with_accruals, doc, doc.make_journal_entry, slips)
 	doc.make_accrual_jv_entry(slips)
 
 	journal_entry = frappe.db.get_value("Salary Slip", slips[0].name, "journal_entry")

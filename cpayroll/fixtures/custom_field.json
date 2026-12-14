@@ -1,0 +1,28 @@
+[
+ {
+  "docstatus": 0,
+  "doctype": "Custom Field",
+  "dt": "Payroll Settings",
+  "module": "Cpayroll",
+  "modified": "2026-12-14 15:00:00.000000",
+  "name": "Payroll Settings-accrual_components_section",
+  "fieldname": "accrual_components_section",
+  "fieldtype": "Section Break",
+  "label": "Accruals in Payroll Journal Entry",
+  "insert_after": "column_break_zi9y"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Custom Field",
+  "dt": "Payroll Settings",
+  "module": "Cpayroll",
+  "modified": "2026-12-14 15:00:00.000000",
+  "name": "Payroll Settings-accrual_components",
+  "fieldname": "accrual_components",
+  "fieldtype": "Table",
+  "label": "Accrual Components",
+  "options": "Payroll Accrual Component",
+  "insert_after": "accrual_components_section",
+  "description": "The amount of the counterpart component in the Salary Slips is debited to its account and credited to the account of the accrual component. It is not paid to the employee. The counterpart must be an Earning with both \"Do Not Include in Total\" and \"Do Not Include in Accounting Entries\" checked."
+ }
+]

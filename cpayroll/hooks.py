@@ -145,6 +145,8 @@ doctype_js = {"Payroll Entry": "public/js/payroll_entry.js"}
 
 doc_events = {"Payroll Entry": {"onload": "cpayroll.payroll_entry.onload"}}
 
+fixtures = [{"dt": "Custom Field", "filters": [["module", "=", "Cpayroll"]]}]
+
 # Scheduled Tasks
 # ---------------
 

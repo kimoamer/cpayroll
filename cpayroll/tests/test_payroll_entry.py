@@ -9,6 +9,7 @@ from hrms.payroll.doctype.payroll_entry.test_payroll_entry import (
 	set_salary_component_account,
 	setup_salary_structure,
 )
+from hrms.payroll.doctype.salary_component.test_salary_component import create_salary_component
 
 from cpayroll.payroll_entry import create_journal_entry, onload, submit_salary_slips
 
@@ -23,6 +24,8 @@ class TestPayrollEntry(FrappeTestCase):
 		# created up front: the HRMS helper returns None for an account it has just created
 		for account, parent in (
 			("_Test Payroll Payable", "Current Liabilities - _TC"),
+			("_Test Gratuity Provision", "Current Liabilities - _TC"),
+			("_Test Gratuity Expense", "Indirect Expenses - _TC"),
 			("Salary Deductions", "Current Liabilities - _TC"),
 			("Salary", "Indirect Expenses - _TC"),
 		):
@@ -32,7 +35,23 @@ class TestPayrollEntry(FrappeTestCase):
 		company = frappe.get_doc("Company", "_Test Company")
 		for component in frappe.get_all("Salary Component", pluck="name"):
 			set_salary_component_account(component, company_list=[company.name])
-		setup_salary_structure(make_employee("cpayroll@example.com", company=company.name), company)
+		structure = setup_salary_structure(
+			make_employee("cpayroll@example.com", company=company.name), company
+		)
+		flags = {"do_not_include_in_total": 1, "do_not_include_in_accounts": 1}
+		gratuity = create_salary_component("_Test Gratuity", **flags)
+		provision = create_salary_component("_Test Gratuity Provision", type="Deduction", **flags)
+		for component, account in (
+			(gratuity, "_Test Gratuity Expense - _TC"),
+			(provision, "_Test Gratuity Provision - _TC"),
+		):
+			component.accounts = []
+			component.append("accounts", {"company": company.name, "account": account})
+			component.save()
+		structure.append(
+			"earnings", {"salary_component": gratuity.name, "abbr": "_TGR", "amount": 500, **flags}
+		).db_insert()
+		frappe.clear_document_cache(structure.doctype, structure.name)
 		dates = get_start_end_dates("Monthly", nowdate())
 		entry = get_payroll_entry(
 			start_date=dates.start_date,
@@ -63,6 +82,23 @@ class TestPayrollEntry(FrappeTestCase):
 		# cancelling the Journal Entry brings the button back
 		journal_entry.cancel()
 		self.assertEqual(self.button_counts(entry), (0, slips))
+
+		# an accrual component adds its own debit and credit, and is not paid to the employee
+		settings = frappe.get_doc("Payroll Settings")
+		settings.append(
+			"accrual_components",
+			{"accrual_component": provision.name, "counterpart_component": gratuity.name},
+		)
+		settings.save()
+		accrual = 500 * slips
+		journal_entry = frappe.get_doc("Journal Entry", create_journal_entry(entry.name))
+		self.assertAlmostEqual(journal_entry.total_debit, gross + accrual, places=2)
+		rows = {d.account: (d.debit, d.credit) for d in journal_entry.accounts}
+		self.assertEqual(rows["_Test Gratuity Expense - _TC"], (accrual, 0))
+		self.assertEqual(rows["_Test Gratuity Provision - _TC"], (0, accrual))
+		net_pay = sum(frappe.get_all("Salary Slip", {"payroll_entry": entry.name}, pluck="net_pay"))
+		self.assertAlmostEqual(rows[payable][1], net_pay, places=2)
+		self.assertAlmostEqual(entry.make_bank_entry().total_debit, net_pay, places=2)
 
 	def button_counts(self, entry):
 		entry.set("__onload", frappe._dict())
